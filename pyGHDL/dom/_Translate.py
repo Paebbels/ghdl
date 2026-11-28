@@ -43,7 +43,7 @@ from pyTooling.Warning import WarningCollector
 
 from pyVHDLModel.Base import ModelEntity, Direction, ExpressionUnion, Range
 from pyVHDLModel.Name import Name
-from pyVHDLModel.Symbol import Symbol, ResolutionIndicationMixin
+from pyVHDLModel.Symbol import Symbol, ResolutionIndication
 from pyVHDLModel.Association import AssociationItem
 from pyVHDLModel.Interface import GenericInterfaceItemMixin, PortInterfaceItemMixin, ParameterInterfaceItemMixin
 from pyVHDLModel.Type import BaseType
@@ -550,7 +550,7 @@ def GetSimpleTypeFromNode(subtypeIndicationNode: Iir) -> SimpleSubtypeSymbol:
 
 
 @export
-def GetResolutionIndicationFromNode(resolutionNode: Iir) -> Nullable[ResolutionIndicationMixin]:
+def GetResolutionIndicationFromNode(resolutionNode: Iir) -> Nullable[ResolutionIndication]:
     """
     Translates the resolution indication of a subtype indication.
 

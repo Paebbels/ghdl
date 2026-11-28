@@ -72,7 +72,7 @@ from pyVHDLModel.Symbol import RecordElementSymbol as VHDLModel_RecordElementSym
 from pyVHDLModel.Symbol import RangeAttributeSymbol as VHDLModel_RangeAttributeSymbol
 from pyVHDLModel.Symbol import SimpleObjectOrFunctionCallSymbol as VHDLModel_SimpleObjectOrFunctionCallSymbol
 from pyVHDLModel.Symbol import IndexedObjectOrFunctionCallSymbol as VHDLModel_IndexedObjectOrFunctionCallSymbol
-from pyVHDLModel.Symbol import ResolutionIndicationMixin
+from pyVHDLModel.Symbol import ResolutionIndication
 from pyVHDLModel.Symbol import ResolutionFunctionSymbol as VHDLModel_ResolutionFunctionSymbol
 from pyVHDLModel.Symbol import ArrayElementResolution as VHDLModel_ArrayElementResolution
 from pyVHDLModel.Symbol import RecordResolution as VHDLModel_RecordResolution
@@ -566,7 +566,7 @@ class SimpleSubtypeSymbol(VHDLModel_SimpleSubtypeSymbol, DOMMixin):
     This class implements a :mod:`pyGHDL.dom` object derived from :class:`pyVHDLModel.Symbol.SimpleSubtypeSymbol`.
     """
 
-    def __init__(self, node: Iir, subtypeName: Name, *, resolution: Nullable[ResolutionIndicationMixin] = None) -> None:
+    def __init__(self, node: Iir, subtypeName: Name, *, resolution: Nullable[ResolutionIndication] = None) -> None:
         """
         Initializes a simple subtype symbol.
 
@@ -586,7 +586,7 @@ class ConstrainedScalarSubtypeSymbol(VHDLModel_ConstrainedScalarSubtypeSymbol, D
     """
 
     def __init__(
-        self, node: Iir, subtypeName: Name, rng: Range, *, resolution: Nullable[ResolutionIndicationMixin] = None
+        self, node: Iir, subtypeName: Name, rng: Range, *, resolution: Nullable[ResolutionIndication] = None
     ) -> None:
         """
         Initializes a reference to a scalar subtype narrowed by a range.
@@ -608,7 +608,7 @@ class ConstrainedArraySubtypeSymbol(VHDLModel_ConstrainedArraySubtypeSymbol, DOM
     """
 
     def __init__(
-        self, node: Iir, subtypeName: Name, constraints: List, *, resolution: Nullable[ResolutionIndicationMixin] = None
+        self, node: Iir, subtypeName: Name, constraints: List, *, resolution: Nullable[ResolutionIndication] = None
     ) -> None:
         """
         Initializes a reference to an array subtype narrowed by index ranges.
@@ -639,7 +639,7 @@ class ConstrainedRecordSubtypeSymbol(VHDLModel_ConstrainedRecordSubtypeSymbol, D
         subtypeName: Name,
         constraints: Mapping,
         *,
-        resolution: Nullable[ResolutionIndicationMixin] = None,
+        resolution: Nullable[ResolutionIndication] = None,
     ) -> None:
         """
         Initializes a reference to a record subtype with constrained elements.
@@ -742,7 +742,7 @@ class ArrayElementResolution(VHDLModel_ArrayElementResolution, DOMMixin):
     This class implements a :mod:`pyGHDL.dom` object derived from :class:`pyVHDLModel.Symbol.ArrayElementResolution`.
     """
 
-    def __init__(self, node: Iir, resolution: ResolutionIndicationMixin) -> None:
+    def __init__(self, node: Iir, resolution: ResolutionIndication) -> None:
         """
         Initializes an array element resolution.
 
@@ -778,9 +778,7 @@ class RecordElementResolution(VHDLModel_RecordElementResolution, DOMMixin):
     This class implements a :mod:`pyGHDL.dom` object derived from :class:`pyVHDLModel.Symbol.RecordElementResolution`.
     """
 
-    def __init__(
-        self, node: Iir, element: VHDLModel_RecordElementSymbol, resolution: ResolutionIndicationMixin
-    ) -> None:
+    def __init__(self, node: Iir, element: VHDLModel_RecordElementSymbol, resolution: ResolutionIndication) -> None:
         """
         Initializes the resolution indication of a record element.
 
