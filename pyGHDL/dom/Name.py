@@ -36,10 +36,11 @@ This module implements derived name classes from :mod:`pyVHDLModel.Name`.
 
 from __future__ import annotations
 
-from typing import List
+from typing import List, Optional as Nullable
 
 from pyTooling.Decorators import export, InheritDocString, DocStringMergeStrategy
 
+from pyVHDLModel.Base import ExpressionUnion
 from pyVHDLModel.Name import Name as VHDLModel_Name
 from pyVHDLModel.Name import SimpleName as VHDLModel_SimpleName
 from pyVHDLModel.Name import ParenthesisName as VHDLModel_ParenthesisName
@@ -49,6 +50,7 @@ from pyVHDLModel.Name import SelectedName as VHDLModel_SelectedName
 from pyVHDLModel.Name import AttributeName as VHDLModel_AttributeName
 from pyVHDLModel.Name import AllName as VHDLModel_AllName
 from pyVHDLModel.Name import OpenName as VHDLModel_OpenName
+from pyVHDLModel.Subprogram import SubprogramSignature
 
 from pyGHDL.libghdl._types import Iir
 from pyGHDL.dom import DOMMixin
@@ -190,17 +192,35 @@ class AttributeName(VHDLModel_AttributeName, DOMMixin):
 
           arr'length
           -- ^^^^^^^
+
+          arr'range(2)
+          -- ^^^^^^^^^  <- with a parameter
+
+          func[integer return bit]'path_name
+          --  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^  <- with a signature
     """
 
-    def __init__(self, node: Iir, identifier: str, prefix: VHDLModel_Name) -> None:
+    def __init__(
+        self,
+        node: Iir,
+        identifier: str,
+        prefix: VHDLModel_Name,
+        *,
+        signature: Nullable[SubprogramSignature] = None,
+        parameter: Nullable[ExpressionUnion] = None,
+    ) -> None:
         """
         Initializes a name selecting an attribute of its prefix.
 
         :param node:       The IIR node this object was translated from.
         :param identifier: The name's identifier.
         :param prefix:     Reference to the name's prefix, or ``None`` for a simple name.
+        :param signature:  Optional, the signature after the prefix, e.g. ``f[integer return bit]'path_name``.
+                           Default: ``None``, no signature.
+        :param parameter:  Optional, the parameter expression after the attribute designator, e.g. ``m'range(2)``.
+                           Default: ``None``, no parameter.
         """
-        super().__init__(identifier, prefix)
+        super().__init__(identifier, prefix, signature=signature, parameter=parameter)
         DOMMixin.__init__(self, node)
 
 
