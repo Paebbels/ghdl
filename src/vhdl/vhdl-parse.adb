@@ -5171,7 +5171,17 @@ package body Vhdl.Parse is
                  | Tok_Inout
                  | Tok_Linkage
                  | Tok_Buffer =>
-                  Set_Mode (First, Parse_Mode);
+                  declare
+                     Mode : constant Iir_Mode := Parse_Mode;
+                  begin
+                     --  Set the mode on all elements of the identifier list.
+                     El := First;
+                     loop
+                        Set_Mode (El, Mode);
+                        exit when El = Last;
+                        El := Get_Chain (El);
+                     end loop;
+                  end;
                when Tok_View =>
                   declare
                      Kind : Iir_Kind;
@@ -5207,7 +5217,7 @@ package body Vhdl.Parse is
                         Set_Has_Identifier_List
                           (N_El, Get_Has_Identifier_List (El));
 
-                        --  Set name on the first.
+                        --  Set name on the first, the others share it.
                         if El = First then
                            Set_Mode_View_Name (N_El, Name);
 
@@ -5215,6 +5225,8 @@ package body Vhdl.Parse is
                            if Flag_Gather_Comments then
                               Replace_Comments_Node (El, N_El);
                            end if;
+                        else
+                           Set_Is_Ref (N_El, True);
                         end if;
 
                         --  Chain.

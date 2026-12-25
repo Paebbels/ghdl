@@ -2115,6 +2115,11 @@ package body Vhdl.Sem_Decls is
            | Iir_Kind_Component_Declaration
            | Iir_Kind_Package_Declaration =>
             null;
+         when Iir_Kind_Mode_View_Declaration =>
+            --  LRM19 16.2.8 Predefined attributes of named mode views
+            --  Prefix: Any named mode view M of composite type T, or an alias
+            --  thereof.
+            null;
          when Iir_Kind_Terminal_Declaration =>
             --  TODO: should have Sem_Terminal_Alias_Declaration.
             null;
@@ -2619,6 +2624,8 @@ package body Vhdl.Sem_Decls is
       Vtyp_Els, Def_List : Iir_Flist;
       Pos : Natural;
       Interp : Name_Interpretation_Type;
+      Prev_El : Iir;
+      El_View : Iir;
    begin
       Sem_Scopes.Add_Name (Decl);
       Sem_Scopes.Name_Visible (Decl);
@@ -2738,6 +2745,8 @@ package body Vhdl.Sem_Decls is
       end if;
 
       --  Analyze names of record and array elements.
+      Prev_El := Null_Iir;
+      El_View := Null_Iir;
       El := Get_Elements_Definition_Chain (Decl);
       while El /= Null_Iir loop
          if Get_Kind (El) = Iir_Kind_Simple_Mode_View_Element then
@@ -2750,34 +2759,44 @@ package body Vhdl.Sem_Decls is
             end if;
          else
             declare
-               El_View : Iir;
                El_View_Type : Iir;
                Rec_El : Iir;
                El_Type : Iir;
                View_Name : Iir;
+               Reversed : Boolean;
             begin
-               View_Name := Get_Mode_View_Name (El);
-               Sem_Name (View_Name);
-               El_View := Get_Named_Entity (View_Name);
-               if Is_Error (El_View) then
-                  El_View := Null_Iir;
-               else
-                  View_Name := Finish_Sem_Name (View_Name);
+               if Get_Is_Ref (El) then
+                  --  Not the first element of an identifier list: share the
+                  --  name and the mode view (EL_VIEW) of the first element.
+                  View_Name := Get_Mode_View_Name (Prev_El);
                   Set_Mode_View_Name (El, View_Name);
+               else
+                  View_Name := Get_Mode_View_Name (El);
+                  Sem_Name (View_Name);
+                  El_View := Get_Named_Entity (View_Name);
+                  if Is_Error (El_View) then
+                     El_View := Null_Iir;
+                  else
+                     View_Name := Finish_Sem_Name (View_Name);
+                     Set_Mode_View_Name (El, View_Name);
 
-                  case Get_Kind (El_View) is
-                     when Iir_Kind_Mode_View_Declaration =>
-                        null;
-                     when Iir_Kind_Converse_Attribute =>
-                        --  Use prefix to get the type.
-                        El_View := Get_Named_Entity (Get_Prefix (El_View));
-                     when others =>
-                        Error_Msg_Sem
-                          (+View_Name,
-                           "name %i does not designate a mode view",
-                           +View_Name);
-                        El_View := Null_Iir;
-                  end case;
+                     case Get_Kind (El_View) is
+                        when Iir_Kind_Mode_View_Declaration =>
+                           null;
+                        when Iir_Kind_Converse_Attribute =>
+                           --  Use the mode view to get the type.  The prefix
+                           --  can be an alias of a converse mode view.
+                           Extract_Mode_View_Decl
+                             (View_Name, El_View, Reversed);
+                           pragma Unreferenced (Reversed);
+                        when others =>
+                           Error_Msg_Sem
+                             (+View_Name,
+                              "name %i does not designate a mode view",
+                              +View_Name);
+                           El_View := Null_Iir;
+                     end case;
+                  end if;
                end if;
 
                --  LRM19 6.5.2 Interface object declarations
@@ -2837,6 +2856,7 @@ package body Vhdl.Sem_Decls is
                --  compatible ?
             end;
          end if;
+         Prev_El := El;
          El := Get_Chain (El);
       end loop;
    end Sem_Mode_View_Declaration;

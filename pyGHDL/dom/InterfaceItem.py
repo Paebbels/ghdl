@@ -36,7 +36,7 @@ This module implements derived interface item classes from :mod:`pyVHDLModel.Int
 
 from __future__ import annotations
 
-from typing import List, Iterable, Self
+from typing import List, Iterable, Self, Optional as Nullable
 
 from pyTooling.Decorators import export, InheritDocString, DocStringMergeStrategy
 
@@ -50,23 +50,36 @@ from pyVHDLModel.Interface import GenericFunctionInterfaceItem as VHDLModel_Gene
 from pyVHDLModel.Interface import GenericPackageInterfaceItem as VHDLModel_GenericPackageInterfaceItem
 from pyVHDLModel.Interface import PortSignalInterfaceItem as VHDLModel_PortSignalInterfaceItem
 from pyVHDLModel.Interface import PortSimpleSignalInterfaceItem as VHDLModel_PortSimpleSignalInterfaceItem
-from pyVHDLModel.Interface import PortViewSignalInterfaceItem as VHDLModel_PortViewSignalInterfaceItem
+from pyVHDLModel.Interface import PortRecordViewSignalInterfaceItem as VHDLModel_PortRecordViewSignalInterfaceItem
+from pyVHDLModel.Interface import PortArrayViewSignalInterfaceItem as VHDLModel_PortArrayViewSignalInterfaceItem
 from pyVHDLModel.Interface import ParameterConstantInterfaceItem as VHDLModel_ParameterConstantInterfaceItem
 from pyVHDLModel.Interface import ParameterVariableInterfaceItem as VHDLModel_ParameterVariableInterfaceItem
 from pyVHDLModel.Interface import ParameterSignalInterfaceItem as VHDLModel_ParameterSignalInterfaceItem
 from pyVHDLModel.Interface import ParameterSimpleSignalInterfaceItem as VHDLModel_ParameterSimpleSignalInterfaceItem
-from pyVHDLModel.Interface import ParameterViewSignalInterfaceItem as VHDLModel_ParameterViewSignalInterfaceItem
+from pyVHDLModel.Interface import (
+    ParameterRecordViewSignalInterfaceItem as VHDLModel_ParameterRecordViewSignalInterfaceItem,
+)
+from pyVHDLModel.Interface import (
+    ParameterArrayViewSignalInterfaceItem as VHDLModel_ParameterArrayViewSignalInterfaceItem,
+)
 from pyVHDLModel.Interface import ParameterFileInterfaceItem as VHDLModel_ParameterFileInterfaceItem
 from pyVHDLModel.Interface import ModeViewDeclaration as VHDLModel_ModeViewDeclaration
 from pyVHDLModel.Interface import SimpleModeViewElement as VHDLModel_SimpleModeViewElement
-from pyVHDLModel.Interface import CompositeModeViewElement as VHDLModel_CompositeModeViewElement
+from pyVHDLModel.Interface import RecordModeViewElement as VHDLModel_RecordModeViewElement
+from pyVHDLModel.Interface import ArrayModeViewElement as VHDLModel_ArrayModeViewElement
 
 from pyGHDL.libghdl._types import Iir
 from pyGHDL.libghdl.vhdl import nodes
 from pyGHDL.dom import DOMMixin
-from pyGHDL.dom._Utils import GetNameOfNode, GetDesignatorOfNode, GetModeOfNode, GetDocumentationOfNode
+from pyGHDL.dom._Utils import (
+    GetNameOfNode,
+    GetDesignatorOfNode,
+    GetModeOfNode,
+    GetDocumentationOfNode,
+)
 from pyGHDL.dom._Translate import GetSubtypeIndicationFromNode, GetExpressionFromNode, GetName
 from pyGHDL.dom._Translate import GetParameterFromChainedNodes, GetInterfaceSubprogramDefaultFromNode
+from pyGHDL.dom._Translate import GetModeViewIndicationFromNode
 from pyGHDL.dom.Symbol import ModeViewSymbol, SimpleSubtypeSymbol
 
 
@@ -330,19 +343,16 @@ class PortSimpleSignalInterfaceItem(VHDLModel_PortSimpleSignalInterfaceItem, DOM
 
 
 @export
-class PortViewSignalInterfaceItem(VHDLModel_PortViewSignalInterfaceItem, DOMMixin):
+class PortRecordViewSignalInterfaceItem(VHDLModel_PortRecordViewSignalInterfaceItem, DOMMixin):
     """
     .. admonition:: Example
 
        .. code-block:: VHDL
 
-          port (p : view MyView);
-
-    .. note::
-
-       ``Get_Subtype_Indication`` on an ``Interface_View_Declaration`` node is only populated after semantic
-       analysis has resolved the referenced mode view; since translation here is parse-only, ``Subtype``
-       stays ``None`` - the type is only implied by the referenced mode view.
+          port (
+            p1 : view MyView;
+            p2 : view MyView of RecordType
+          );
     """
 
     def __init__(
@@ -350,25 +360,27 @@ class PortViewSignalInterfaceItem(VHDLModel_PortViewSignalInterfaceItem, DOMMixi
         node: Iir,
         identifiers: List[str],
         modeViewIndication: ModeViewSymbol,
+        subtypeIndication: Nullable[Symbol] = None,
         documentation: str = None,
     ) -> None:
         """
-        Initializes a port declared with a mode view (VHDL-2019).
+        Initializes a port declared with a record mode view indication (VHDL-2019).
 
         :param node:               The IIR node this object was translated from.
         :param identifiers:        A list of identifiers.
         :param modeViewIndication: Reference to the mode view applied to this port.
+        :param subtypeIndication:  Optional, the subtype indication after :vhdlkw:`of`, or ``None`` if absent.
         :param documentation:      Optional, the documentation comment associated with this declaration.
         """
-        super().__init__(identifiers, modeViewIndication, documentation=documentation)
+        super().__init__(identifiers, modeViewIndication, subtypeIndication, documentation=documentation)
         DOMMixin.__init__(self, node)
 
     @classmethod
     def parse(cls, portNode: Iir, furtherIdentifiers: Iterable[str] = None) -> Self:
         """
-        Translates the IIR node of the port declaration to a :class:`PortViewSignalInterfaceItem`.
+        Translates the IIR node of the port declaration to a :class:`PortRecordViewSignalInterfaceItem`.
 
-        :param portNode:           The IIR node of the port declaration.
+        :param portNode:          The IIR node of the port declaration.
         :param furtherIdentifiers: Optional, the remaining identifiers, when one declaration names several.
         :returns:                  The translated port declaration.
         """
@@ -378,11 +390,59 @@ class PortViewSignalInterfaceItem(VHDLModel_PortViewSignalInterfaceItem, DOMMixi
         if furtherIdentifiers is not None:
             identifiers.extend(furtherIdentifiers)
 
-        modeViewIndicationNode = nodes.Get_Mode_View_Indication(portNode)
-        modeViewNameNode = nodes.Get_Name(modeViewIndicationNode)
-        modeViewIndication = ModeViewSymbol(modeViewNameNode, GetName(modeViewNameNode))
+        modeViewIndication, subtypeIndication = GetModeViewIndicationFromNode(portNode, "port", name)
 
-        return cls(portNode, identifiers, modeViewIndication, documentation)
+        return cls(portNode, identifiers, modeViewIndication, subtypeIndication, documentation)
+
+
+@export
+class PortArrayViewSignalInterfaceItem(VHDLModel_PortArrayViewSignalInterfaceItem, DOMMixin):
+    """
+    .. admonition:: Example
+
+       .. code-block:: VHDL
+
+          port (p3 : view (MyView) of RecordVector);
+    """
+
+    def __init__(
+        self,
+        node: Iir,
+        identifiers: List[str],
+        modeViewIndication: ModeViewSymbol,
+        subtypeIndication: Symbol,
+        documentation: str = None,
+    ) -> None:
+        """
+        Initializes a port declared with an array mode view indication (VHDL-2019).
+
+        :param node:               The IIR node this object was translated from.
+        :param identifiers:        A list of identifiers.
+        :param modeViewIndication: Reference to the mode view applied to this port.
+        :param subtypeIndication:  The subtype indication after :vhdlkw:`of`.
+        :param documentation:      Optional, the documentation comment associated with this declaration.
+        """
+        super().__init__(identifiers, modeViewIndication, subtypeIndication, documentation=documentation)
+        DOMMixin.__init__(self, node)
+
+    @classmethod
+    def parse(cls, portNode: Iir, furtherIdentifiers: Iterable[str] = None) -> Self:
+        """
+        Translates the IIR node of the port declaration to a :class:`PortArrayViewSignalInterfaceItem`.
+
+        :param portNode:          The IIR node of the port declaration.
+        :param furtherIdentifiers: Optional, the remaining identifiers, when one declaration names several.
+        :returns:                  The translated port declaration.
+        """
+        name = GetNameOfNode(portNode)
+        documentation = GetDocumentationOfNode(portNode)
+        identifiers = [name]
+        if furtherIdentifiers is not None:
+            identifiers.extend(furtherIdentifiers)
+
+        modeViewIndication, subtypeIndication = GetModeViewIndicationFromNode(portNode, "port", name)
+
+        return cls(portNode, identifiers, modeViewIndication, subtypeIndication, documentation)
 
 
 @export
@@ -542,17 +602,13 @@ class ParameterSimpleSignalInterfaceItem(VHDLModel_ParameterSimpleSignalInterfac
 
 
 @export
-class ParameterViewSignalInterfaceItem(VHDLModel_ParameterViewSignalInterfaceItem, DOMMixin):
+class ParameterRecordViewSignalInterfaceItem(VHDLModel_ParameterRecordViewSignalInterfaceItem, DOMMixin):
     """
     .. admonition:: Example
 
        .. code-block:: VHDL
 
-          procedure proc(signal s : view MyView);
-
-    .. note::
-
-       See :class:`PortViewSignalInterfaceItem` for why ``Subtype`` stays ``None`` here.
+          procedure proc(signal s : view MyView; signal t : view MyView of RecordType);
     """
 
     def __init__(
@@ -560,25 +616,27 @@ class ParameterViewSignalInterfaceItem(VHDLModel_ParameterViewSignalInterfaceIte
         node: Iir,
         identifiers: List[str],
         modeViewIndication: ModeViewSymbol,
+        subtypeIndication: Nullable[Symbol] = None,
         documentation: str = None,
     ) -> None:
         """
-        Initializes a signal parameter declared with a mode view (VHDL-2019).
+        Initializes a signal parameter declared with a record mode view indication (VHDL-2019).
 
         :param node:               The IIR node this object was translated from.
         :param identifiers:        A list of identifiers.
         :param modeViewIndication: Reference to the mode view applied to this parameter.
+        :param subtypeIndication:  Optional, the subtype indication after :vhdlkw:`of`, or ``None`` if absent.
         :param documentation:      Optional, the documentation comment associated with this declaration.
         """
-        super().__init__(identifiers, modeViewIndication, documentation=documentation)
+        super().__init__(identifiers, modeViewIndication, subtypeIndication, documentation=documentation)
         DOMMixin.__init__(self, node)
 
     @classmethod
     def parse(cls, parameterNode: Iir, furtherIdentifiers: Iterable[str] = None) -> Self:
         """
-        Translates the IIR node of the parameter declaration to a :class:`ParameterViewSignalInterfaceItem`.
+        Translates the IIR node of the parameter declaration to a :class:`ParameterRecordViewSignalInterfaceItem`.
 
-        :param parameterNode:      The IIR node of the parameter declaration.
+        :param parameterNode:     The IIR node of the parameter declaration.
         :param furtherIdentifiers: Optional, the remaining identifiers, when one declaration names several.
         :returns:                  The translated parameter declaration.
         """
@@ -588,11 +646,59 @@ class ParameterViewSignalInterfaceItem(VHDLModel_ParameterViewSignalInterfaceIte
         if furtherIdentifiers is not None:
             identifiers.extend(furtherIdentifiers)
 
-        modeViewIndicationNode = nodes.Get_Mode_View_Indication(parameterNode)
-        modeViewNameNode = nodes.Get_Name(modeViewIndicationNode)
-        modeViewIndication = ModeViewSymbol(modeViewNameNode, GetName(modeViewNameNode))
+        modeViewIndication, subtypeIndication = GetModeViewIndicationFromNode(parameterNode, "parameter", name)
 
-        return cls(parameterNode, identifiers, modeViewIndication, documentation)
+        return cls(parameterNode, identifiers, modeViewIndication, subtypeIndication, documentation)
+
+
+@export
+class ParameterArrayViewSignalInterfaceItem(VHDLModel_ParameterArrayViewSignalInterfaceItem, DOMMixin):
+    """
+    .. admonition:: Example
+
+       .. code-block:: VHDL
+
+          procedure proc(signal t : view (MyView) of RecordVector);
+    """
+
+    def __init__(
+        self,
+        node: Iir,
+        identifiers: List[str],
+        modeViewIndication: ModeViewSymbol,
+        subtypeIndication: Symbol,
+        documentation: str = None,
+    ) -> None:
+        """
+        Initializes a signal parameter declared with an array mode view indication (VHDL-2019).
+
+        :param node:               The IIR node this object was translated from.
+        :param identifiers:        A list of identifiers.
+        :param modeViewIndication: Reference to the mode view applied to this parameter.
+        :param subtypeIndication:  The subtype indication after :vhdlkw:`of`.
+        :param documentation:      Optional, the documentation comment associated with this declaration.
+        """
+        super().__init__(identifiers, modeViewIndication, subtypeIndication, documentation=documentation)
+        DOMMixin.__init__(self, node)
+
+    @classmethod
+    def parse(cls, parameterNode: Iir, furtherIdentifiers: Iterable[str] = None) -> Self:
+        """
+        Translates the IIR node of the parameter declaration to a :class:`ParameterArrayViewSignalInterfaceItem`.
+
+        :param parameterNode:     The IIR node of the parameter declaration.
+        :param furtherIdentifiers: Optional, the remaining identifiers, when one declaration names several.
+        :returns:                  The translated parameter declaration.
+        """
+        name = GetNameOfNode(parameterNode)
+        documentation = GetDocumentationOfNode(parameterNode)
+        identifiers = [name]
+        if furtherIdentifiers is not None:
+            identifiers.extend(furtherIdentifiers)
+
+        modeViewIndication, subtypeIndication = GetModeViewIndicationFromNode(parameterNode, "parameter", name)
+
+        return cls(parameterNode, identifiers, modeViewIndication, subtypeIndication, documentation)
 
 
 @export
@@ -677,7 +783,7 @@ class SimpleModeViewElement(VHDLModel_SimpleModeViewElement, DOMMixin):
 
 
 @export
-class CompositeModeViewElement(VHDLModel_CompositeModeViewElement, DOMMixin):
+class RecordModeViewElement(VHDLModel_RecordModeViewElement, DOMMixin):
     """
     .. admonition:: Example
 
@@ -689,10 +795,14 @@ class CompositeModeViewElement(VHDLModel_CompositeModeViewElement, DOMMixin):
     """
 
     def __init__(
-        self, node: Iir, identifiers: List[str], modeViewName: ModeViewSymbol, documentation: str = None
+        self,
+        node: Iir,
+        identifiers: List[str],
+        modeViewName: ModeViewSymbol,
+        documentation: str = None,
     ) -> None:
         """
-        Initializes a composite mode view element.
+        Initializes a mode view element with an element record mode view indication.
 
         :param node:          The IIR node this object was translated from.
         :param identifiers:   A list of identifiers.
@@ -705,7 +815,58 @@ class CompositeModeViewElement(VHDLModel_CompositeModeViewElement, DOMMixin):
     @classmethod
     def parse(cls, elementNode: Iir, furtherIdentifiers: Iterable[str] = None) -> Self:
         """
-        Translates the IIR node of the element declaration to a :class:`CompositeModeViewElement`.
+        Translates the IIR node of the element declaration to a :class:`RecordModeViewElement`.
+
+        :param elementNode:        The IIR node of the element declaration.
+        :param furtherIdentifiers: Optional, the remaining identifiers, when one declaration names several.
+        :returns:                  The translated element declaration.
+        """
+        name = GetNameOfNode(elementNode)
+        identifiers = [name]
+        if furtherIdentifiers is not None:
+            identifiers.extend(furtherIdentifiers)
+
+        modeViewNameNode = nodes.Get_Mode_View_Name(elementNode)
+        modeViewName = ModeViewSymbol(modeViewNameNode, GetName(modeViewNameNode))
+        documentation = GetDocumentationOfNode(elementNode)
+
+        return cls(elementNode, identifiers, modeViewName, documentation)
+
+
+@export
+class ArrayModeViewElement(VHDLModel_ArrayModeViewElement, DOMMixin):
+    """
+    .. admonition:: Example
+
+       .. code-block:: VHDL
+
+          view OuterView of OuterRecord is
+            c : view (InnerView);
+          end view;
+    """
+
+    def __init__(
+        self,
+        node: Iir,
+        identifiers: List[str],
+        modeViewName: ModeViewSymbol,
+        documentation: str = None,
+    ) -> None:
+        """
+        Initializes a mode view element with an element array mode view indication.
+
+        :param node:          The IIR node this object was translated from.
+        :param identifiers:   A list of identifiers.
+        :param modeViewName:  Reference to the mode view applied to this element.
+        :param documentation: Optional, the documentation comment associated with this declaration.
+        """
+        super().__init__(identifiers, modeViewName, documentation)
+        DOMMixin.__init__(self, node)
+
+    @classmethod
+    def parse(cls, elementNode: Iir, furtherIdentifiers: Iterable[str] = None) -> Self:
+        """
+        Translates the IIR node of the element declaration to a :class:`ArrayModeViewElement`.
 
         :param elementNode:        The IIR node of the element declaration.
         :param furtherIdentifiers: Optional, the remaining identifiers, when one declaration names several.

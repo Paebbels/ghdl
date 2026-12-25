@@ -36,7 +36,7 @@ This module offers helper functions to translate often used IIR substructures to
 
 from __future__ import annotations
 
-from typing import List, Generator, Type, Dict, Union, Optional as Nullable
+from typing import List, Generator, Type, Dict, Tuple, Union, Optional as Nullable
 
 from pyTooling.Decorators import export
 from pyTooling.Warning import WarningCollector
@@ -109,6 +109,7 @@ from pyGHDL.dom.Symbol import (
     RecordElementResolution,
     SubprogramBoxSymbol,
     SubprogramReferenceSymbol,
+    ModeViewSymbol,
 )
 from pyGHDL.dom.Type import (
     IntegerType,
@@ -975,6 +976,67 @@ def GetOptionalExpressionFromNode(node: Iir) -> Nullable[ExpressionUnion]:
 
 
 @export
+def GetModeViewIndicationFromNode(
+    interfaceNode: Iir, entity: str, name: str
+) -> Tuple[ModeViewSymbol, Nullable[Symbol]]:
+    """
+    Translates the mode view indication of a port or parameter declared with a mode view (VHDL-2019).
+
+    .. admonition:: Example
+
+       .. code-block:: VHDL
+
+          port (
+            p1 : view MyView;
+            p2 : view MyView of RecordType;
+            p3 : view (MyView) of RecordVector
+          );
+
+    :param interfaceNode: The IIR node of the interface view declaration.
+    :param entity:        The entity kind the mode view indication is extracted from (e.g. :vhdlkw:`port`). Used in
+                          exception messages.
+    :param name:          The entity's name the mode view indication is extracted from. Used in exception messages.
+    :returns:             A 2-tuple of the reference to the mode view and the subtype indication after :vhdlkw:`of`
+                          (``None`` if absent).
+    """
+    indicationNode = nodes.Get_Mode_View_Indication(interfaceNode)
+    modeViewNameNode = nodes.Get_Name(indicationNode)
+    modeViewIndication = ModeViewSymbol(modeViewNameNode, GetName(modeViewNameNode))
+
+    subtypeIndicationNode = nodes.Get_Subtype_Indication(indicationNode)
+    if subtypeIndicationNode == nodes.Null_Iir:
+        subtypeIndication = None
+    else:
+        subtypeIndication = GetSubtypeIndicationFromIndicationNode(subtypeIndicationNode, entity, name)
+
+    return modeViewIndication, subtypeIndication
+
+
+@export
+def IsArrayModeViewIndication(interfaceNode: Iir, entity: str) -> bool:
+    """
+    Checks if a port or parameter declared with a mode view has an array mode view indication (``view (MyView) of T``).
+
+    :param interfaceNode: The IIR node of the interface view declaration.
+    :param entity:        The entity kind of the interface view declaration (e.g. :vhdlkw:`port`). Used in exception
+                          messages.
+    :returns:             ``True`` for an array mode view indication, ``False`` for a record mode view indication.
+    :raises DOMException: If the mode view indication's kind is not handled.
+    """
+    indicationNode = nodes.Get_Mode_View_Indication(interfaceNode)
+    kind = GetIirKindOfNode(indicationNode)
+    if kind is nodes.Iir_Kind.Record_Mode_View_Indication:
+        return False
+    elif kind is nodes.Iir_Kind.Array_Mode_View_Indication:
+        return True
+
+    position = Position.parse(indicationNode)
+    raise DOMException(
+        f"Unknown mode view indication kind '{kind.name}' in {entity} '{GetNameOfNode(interfaceNode)}' at {position}."
+    )
+
+
+@export
 def GetModeViewElementsFromChainedNodes(nodeChain: Iir) -> Generator[ModeViewElement, None, None]:
     """
     Translates a chain of mode view elements (IIR nodes) to a sequence of
@@ -993,7 +1055,7 @@ def GetModeViewElementsFromChainedNodes(nodeChain: Iir) -> Generator[ModeViewEle
        ``x, y : out;``: ``x`` has ``Has_Identifier_List=True``, ``Mode=out``; ``y`` has
        ``Has_Identifier_List=False``, ``Mode=<unset>``.
     """
-    from pyGHDL.dom.InterfaceItem import SimpleModeViewElement, CompositeModeViewElement
+    from pyGHDL.dom.InterfaceItem import SimpleModeViewElement, RecordModeViewElement, ArrayModeViewElement
 
     furtherIdentifiers = []
     element = nodeChain
@@ -1001,8 +1063,10 @@ def GetModeViewElementsFromChainedNodes(nodeChain: Iir) -> Generator[ModeViewEle
         kind = GetIirKindOfNode(element)
         if kind == nodes.Iir_Kind.Simple_Mode_View_Element:
             parseMethod = SimpleModeViewElement.parse
-        elif kind is nodes.Iir_Kind.Array_Mode_View_Element or kind is nodes.Iir_Kind.Record_Mode_View_Element:
-            parseMethod = CompositeModeViewElement.parse
+        elif kind is nodes.Iir_Kind.Record_Mode_View_Element:
+            parseMethod = RecordModeViewElement.parse
+        elif kind is nodes.Iir_Kind.Array_Mode_View_Element:
+            parseMethod = ArrayModeViewElement.parse
         else:
             position = Position.parse(element)
             raise DOMException(f"Unknown mode view element kind '{kind.name}' at {position}.")
@@ -1134,9 +1198,12 @@ def GetPortsFromChainedNodes(nodeChain: Iir) -> Generator[PortInterfaceItemMixin
             parseMethod = PortSimpleSignalInterfaceItem.parse
             parseNode = port
         elif kind == nodes.Iir_Kind.Interface_View_Declaration:
-            from pyGHDL.dom.InterfaceItem import PortViewSignalInterfaceItem
+            from pyGHDL.dom.InterfaceItem import PortRecordViewSignalInterfaceItem, PortArrayViewSignalInterfaceItem
 
-            parseMethod = PortViewSignalInterfaceItem.parse
+            if IsArrayModeViewIndication(port, "port"):
+                parseMethod = PortArrayViewSignalInterfaceItem.parse
+            else:
+                parseMethod = PortRecordViewSignalInterfaceItem.parse
             parseNode = port
         else:
             position = Position.parse(port)
@@ -1194,9 +1261,15 @@ def GetParameterFromChainedNodes(nodeChain: Iir) -> Generator[ParameterInterface
             parseMethod = ParameterSimpleSignalInterfaceItem.parse
             parseNode = parameter
         elif kind == nodes.Iir_Kind.Interface_View_Declaration:
-            from pyGHDL.dom.InterfaceItem import ParameterViewSignalInterfaceItem
+            from pyGHDL.dom.InterfaceItem import (
+                ParameterRecordViewSignalInterfaceItem,
+                ParameterArrayViewSignalInterfaceItem,
+            )
 
-            parseMethod = ParameterViewSignalInterfaceItem.parse
+            if IsArrayModeViewIndication(parameter, "parameter"):
+                parseMethod = ParameterArrayViewSignalInterfaceItem.parse
+            else:
+                parseMethod = ParameterRecordViewSignalInterfaceItem.parse
             parseNode = parameter
         elif kind == nodes.Iir_Kind.Interface_File_Declaration:
             from pyGHDL.dom.InterfaceItem import ParameterFileInterfaceItem

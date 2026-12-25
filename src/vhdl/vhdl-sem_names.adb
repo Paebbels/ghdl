@@ -383,7 +383,9 @@ package body Vhdl.Sem_Names is
                   if Keep_Alias then
                      Add_Result (Res, Decl);
                   else
-                     Add_Result (Res, Get_Named_Entity (Get_Name (Decl)));
+                     --  Could be a 'converse, 'element or 'subtype
+                     --  attribute.
+                     Add_Result (Res, Strip_Denoting_Name (Get_Name (Decl)));
                   end if;
                end if;
             when others =>
@@ -3800,6 +3802,7 @@ package body Vhdl.Sem_Names is
       Prefix_Name : constant Iir := Get_Prefix (Attr);
       Prefix: Iir;
       Res : Iir;
+      Is_View : Boolean;
    begin
       Prefix := Get_Named_Entity (Prefix_Name);
 
@@ -3808,12 +3811,19 @@ package body Vhdl.Sem_Names is
       --  thereof.
       case Get_Kind (Prefix) is
          when Iir_Kind_Mode_View_Declaration =>
-            null;
+            Is_View := True;
+         when Iir_Kind_Converse_Attribute =>
+            --  An alias of a converse mode view (alias VC is V'converse),
+            --  but not a converse attribute name (V'converse'converse).
+            Is_View := Get_Kind (Prefix_Name) in Iir_Kinds_Denoting_Name;
          when others =>
-            Error_Msg_Sem
-              (+Attr, "prefix of %i attribute must denote a mode view", +Attr);
-            return Error_Mark;
+            Is_View := False;
       end case;
+      if not Is_View then
+         Error_Msg_Sem
+           (+Attr, "prefix of %i attribute must denote a mode view", +Attr);
+         return Error_Mark;
+      end if;
 
       case Id is
          when Name_Converse =>
