@@ -276,9 +276,9 @@ jobs:
   PublishCoverageResults:
     uses: pyTooling/Actions/.github/workflows/PublishCoverageResults.yml@r9
     needs:
-      - macOS
       - Ubuntu-fast
       - Windows-fast
+##   - macOS          # coverage is collected with mcode, which is not yet supported for aarch64
 ##   - pyGHDL         # pyGHDL is installed into site-packages, where no coverage is collected -> empty coverage report
     with:
       coverage_artifacts_pattern: '*-Coverage-SQLite-*'
@@ -310,6 +310,12 @@ jobs:
 
   Sphinx:
     uses: ./.github/workflows/Documentation-Sphinx.yml
+    # Also runs, if no runner was acquired for a macOS job.
+    if: >-
+      ${{ !failure() && !cancelled()
+       && needs.Ubuntu-fast.result == 'success'
+       && needs.PublishCoverageResults.result == 'success'
+      }}
     needs:
       - Params
       - Ubuntu-fast
