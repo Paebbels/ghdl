@@ -820,15 +820,13 @@ def GetScalarConstrainedSubtypeFromNode(
     :returns:                     The translated subtype symbol.
     :raises DOMException:         If the range constraint's IIR node isn't a known range.
     """
-    typeMark = nodes.Get_Subtype_Type_Mark(subtypeIndicationNode)
-    typeMarkName = GetNameOfNode(typeMark)
-    simpleTypeMark = SimpleName(typeMark, typeMarkName)
+    typeMark = GetName(nodes.Get_Subtype_Type_Mark(subtypeIndicationNode))
     rangeConstraint = nodes.Get_Range_Constraint(subtypeIndicationNode)
 
     resolution = GetResolutionIndicationFromNode(nodes.Get_Resolution_Indication(subtypeIndicationNode))
 
     if rangeConstraint == nodes.Null_Iir:
-        return SimpleSubtypeSymbol(subtypeIndicationNode, simpleTypeMark, resolution=resolution)
+        return SimpleSubtypeSymbol(subtypeIndicationNode, typeMark, resolution=resolution)
 
     rangeKind = GetIirKindOfNode(rangeConstraint)
     if rangeKind == nodes.Iir_Kind.Range_Expression:
@@ -844,7 +842,7 @@ def GetScalarConstrainedSubtypeFromNode(
         ex.add_note("Supported: a range expression or a range attribute name.")
         raise ex
 
-    return ConstrainedScalarSubtypeSymbol(subtypeIndicationNode, simpleTypeMark, constraint, resolution=resolution)
+    return ConstrainedScalarSubtypeSymbol(subtypeIndicationNode, typeMark, constraint, resolution=resolution)
 
 
 @export
@@ -858,15 +856,13 @@ def GetArrayConstrainedSubtypeFromNode(
     :returns:                     A subtype symbol carrying the type mark, one range per dimension and the element
                                   constraint.
     """
-    typeMark = nodes.Get_Subtype_Type_Mark(subtypeIndicationNode)
-    typeMarkName = GetNameOfNode(typeMark)
-    simpleTypeMark = SimpleName(typeMark, typeMarkName)
+    typeMark = GetName(nodes.Get_Subtype_Type_Mark(subtypeIndicationNode))
 
     constraints = GetArrayConstraintsFromSubtypeIndication(subtypeIndicationNode)
     elementConstraint = GetArrayElementConstraintFromSubtypeIndication(subtypeIndicationNode)
     resolution = GetResolutionIndicationFromNode(nodes.Get_Resolution_Indication(subtypeIndicationNode))
     return ConstrainedArraySubtypeSymbol(
-        subtypeIndicationNode, simpleTypeMark, constraints, elementConstraint, resolution=resolution
+        subtypeIndicationNode, typeMark, constraints, elementConstraint, resolution=resolution
     )
 
 
@@ -880,13 +876,11 @@ def GetRecordConstrainedSubtypeFromNode(
     :param subtypeIndicationNode: The IIR node of the record subtype indication.
     :returns:                     A subtype symbol carrying the type mark and the constrained elements.
     """
-    typeMark = nodes.Get_Subtype_Type_Mark(subtypeIndicationNode)
-    typeMarkName = GetNameOfNode(typeMark)
-    simpleTypeMark = SimpleName(typeMark, typeMarkName)
+    typeMark = GetName(nodes.Get_Subtype_Type_Mark(subtypeIndicationNode))
 
     constraints = GetRecordConstraintsFromSubtypeIndication(subtypeIndicationNode)
     resolution = GetResolutionIndicationFromNode(nodes.Get_Resolution_Indication(subtypeIndicationNode))
-    return ConstrainedRecordSubtypeSymbol(subtypeIndicationNode, simpleTypeMark, constraints, resolution=resolution)
+    return ConstrainedRecordSubtypeSymbol(subtypeIndicationNode, typeMark, constraints, resolution=resolution)
 
 
 @export
