@@ -1,7 +1,7 @@
-name: Restart Release without macOS Runner
+name: Restart Pipeline without macOS Runner
 
-# If GitHub has no runner available for a macOS job, the job is cancelled ("not acquired by Runner"). Its package is
-# missing, so the release job fails. This workflow restarts the failed and cancelled jobs of such a pipeline.
+# If GitHub has no runner available for a macOS job, the job is cancelled ("not acquired by Runner"). This workflow
+# restarts the failed and cancelled jobs of such a pipeline.
 
 on:
   workflow_run:
@@ -17,17 +17,26 @@ jobs:
     if: >-
       github.event.workflow_run.event == 'push'
        && github.event.workflow_run.conclusion == 'failure'
-       && (github.event.workflow_run.head_branch == 'nightly'
-        || startsWith(github.event.workflow_run.head_branch, 'v')
-       )
     permissions:
-      actions: write
+      contents: read
+      actions:  write
     env:
+      # Tags and branches, whose pipelines are restarted: one regular expression (PCRE) per line for the whole name.
+      # - A tag's pipeline is restarted, if its release job failed.
+      # - A branch's pipeline is restarted, if a macOS job got no runner.
+      TAGS: |
+        nightly
+        v\d+\.\d+\.\d+(-rc\d+)?
+      BRANCHES: |
+        main|master
+      MAX_ATTEMPTS: 6
+
       GH_TOKEN:     ${{ github.token }}
       REPOSITORY:   ${{ github.repository }}
       RUN_ID:       ${{ github.event.workflow_run.id }}
       RUN_ATTEMPT:  ${{ github.event.workflow_run.run_attempt }}
-      MAX_ATTEMPTS: 6
+      REF_NAME:     ${{ github.event.workflow_run.head_branch }}
+      COMMIT:       ${{ github.event.workflow_run.head_sha }}
 
     steps:
       - name: 🔁 Restart jobs, if only macOS jobs were lost
@@ -40,7 +49,40 @@ jobs:
           ANSI_LIGHT_BLUE=$'\x1b[94m'
           ANSI_NOCOLOR=$'\x1b[0m'
 
-          printf -- "${ANSI_LIGHT_BLUE}Pipeline %s, attempt %s of %s${ANSI_NOCOLOR}\n" "${RUN_ID}" "${RUN_ATTEMPT}" "${MAX_ATTEMPTS}"
+          # Returns 0, if the name matches one of the regular expressions.
+          Matches() {  # <name> <regular expressions, one per line>
+            local pattern
+
+            while read -r pattern; do
+              [[ "${pattern}" == "" || "${pattern:0:1}" == "#" ]] && continue
+              grep --quiet --line-regexp --perl-regexp -- "${pattern}" <<< "$1" && return 0
+            done <<< "$2"
+
+            return 1
+          }
+
+          printf -- "${ANSI_LIGHT_BLUE}Pipeline %s of '%s', attempt %s of %s${ANSI_NOCOLOR}\n" "${RUN_ID}" "${REF_NAME}" "${RUN_ATTEMPT}" "${MAX_ATTEMPTS}"
+
+          # The event doesn't tell a tag from a branch.
+          if currentCommit="$(gh api "repos/${REPOSITORY}/commits/tags/${REF_NAME}" --jq '.sha' 2>/dev/null)"; then
+            refKind="tag"
+            patterns="${TAGS}"
+          elif currentCommit="$(gh api "repos/${REPOSITORY}/commits/heads/${REF_NAME}" --jq '.sha' 2>/dev/null)"; then
+            refKind="branch"
+            patterns="${BRANCHES}"
+          else
+            printf -- "Not restarted: '%s' is neither a tag nor a branch (any more).\n" "${REF_NAME}"
+            exit 0
+          fi
+
+          if ! Matches "${REF_NAME}" "${patterns}"; then
+            printf -- "Not restarted: %s '%s' isn't selected.\n" "${refKind}" "${REF_NAME}"
+            exit 0
+          elif [[ "${currentCommit}" != "${COMMIT}" ]]; then
+            printf -- "Not restarted: %s '%s' points to a newer commit.\n" "${refKind}" "${REF_NAME}"
+            exit 0
+          fi
+
           jobs="$(gh api --paginate "repos/${REPOSITORY}/actions/runs/${RUN_ID}/attempts/${RUN_ATTEMPT}/jobs?per_page=30" \
             --jq '.jobs[]
                   | select(.conclusion != "success" and .conclusion != "skipped" and .conclusion != "neutral")
@@ -71,10 +113,10 @@ jobs:
 
           if [[ ${otherCount} -ne 0 ]]; then
             printf -- "Not restarted: %s other job(s) didn't succeed.\n" "${otherCount}"
-          elif [[ ${releaseCount} -eq 0 ]]; then
-            printf -- "Not restarted: the release job didn't fail.\n"
           elif [[ ${lostCount} -eq 0 ]]; then
             printf -- "Not restarted: no macOS job was lost.\n"
+          elif [[ "${refKind}" == "tag" && ${releaseCount} -eq 0 ]]; then
+            printf -- "Not restarted: the release job didn't fail.\n"
           elif [[ ${RUN_ATTEMPT} -ge ${MAX_ATTEMPTS} ]]; then
             printf -- "::warning title=%s::%s\n" "Restart" "Pipeline '${RUN_ID}' isn't restarted any more, ${lostCount} macOS job(s) got no runner in attempt ${RUN_ATTEMPT}."
           else
