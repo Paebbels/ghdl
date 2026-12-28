@@ -93,3 +93,25 @@ class VHDLVersionSelection(TestCase):
         modeView = document.Packages["modeviewpkg"].DeclaredItems[1]
         self.assertEqual("MasterView", modeView.Identifier)
         self.assertEqual(2, len(modeView.Elements))
+
+    def test_DefaultLibraries(self):
+        """The function ``GetVhdlAssertCount`` of the package ``std.env`` was added by VHDL-2019."""
+        for version, expected in ((VHDLVersion.VHDL2008, False), (VHDLVersion.VHDL2019, True)):
+            with self.subTest(version=version):
+                design = Design(vhdlVersion=version)
+                design.LoadDefaultLibraries()
+
+                identifiers = {
+                    item.NormalizedIdentifier
+                    for item in design.Libraries["std"].Packages["env"].DeclaredItems
+                    if hasattr(item, "NormalizedIdentifier")
+                }
+                self.assertEqual(expected, "getvhdlassertcount" in identifiers)
+
+    def test_Document(self):
+        for version in (VHDLVersion.VHDL2008, VHDLVersion.VHDL2019):
+            with self.subTest(version=version):
+                Design(vhdlVersion=version)
+                document = Document(Path(f"Document_{version.value}.vhdl"), "entity e is end entity;", vhdlVersion=version)
+
+                self.assertEqual(version, document.VHDLVersion)

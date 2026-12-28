@@ -197,15 +197,15 @@ class Design(VHDLModel_Design):
 
     def LoadDefaultLibraries(self, flavor: Nullable[IEEEFlavor] = None):
         """
-        Loads the ``std`` and ``ieee`` libraries into the design.
+        Loads the ``std`` and ``ieee`` libraries of the design's VHDL version (:attr:`VHDLVersion`) into the design.
 
         How long this took is measured and kept in :attr:`_loadDefaultLibraryDuration`.
 
         :param flavor: Optional, the IEEE library flavor to load, or ``None`` for the default.
         """
         with Stopwatch() as stopwatch:
-            super().LoadStdLibrary()
-            super().LoadIEEELibrary(flavor=flavor)
+            super().LoadStdLibrary(self._vhdlVersion)
+            super().LoadIEEELibrary(self._vhdlVersion, flavor)
 
         self._loadDefaultLibraryDuration = stopwatch.Duration
 
@@ -284,7 +284,7 @@ class Document(VHDLModel_Document):
         :param dontParse:     Optional, ``True`` to skip parsing the source code.
         :param dontTranslate: Optional, ``True`` to parse the source code, but skip translating it to the DOM.
         """
-        super().__init__(path, parent=None)
+        super().__init__(path, vhdlVersion=vhdlVersion, parent=None)
 
         self._filename = path
         self._warnings = []
