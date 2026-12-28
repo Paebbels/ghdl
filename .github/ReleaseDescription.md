@@ -21,7 +21,7 @@ The following asset categories are provided for GHDL:
 
 ## Docker Images
 
-Latest docker images at pushed to [Docker Hub - ghdl/ghdl:latest](https://hub.docker.com/r/ghdl/ghdl/tags).
+Latest docker images are pushed to [Docker Hub - ghdl/ghdl:latest](https://hub.docker.com/r/ghdl/ghdl/tags).
 
 | Backend  | Ubuntu 22.04                        | Ubuntu 24.04                        | Ubuntu 26.04                        |
 |----------|-------------------------------------|-------------------------------------|-------------------------------------|
@@ -31,7 +31,7 @@ Latest docker images at pushed to [Docker Hub - ghdl/ghdl:latest](https://hub.do
 | gcc      | `ghdl:%ghdl%-gcc-ubuntu-22.04`      | `ghdl:%ghdl%-gcc-ubuntu-24.04`      | `ghdl:%ghdl%-gcc-ubuntu-26.04`      |
 
 
-# pyGHDL %ghdl%
+# pyGHDL %pyghdl%
 
 The Python package `pyGHDL` offers Python binding (`pyGHDL.libghdl`) to a `libghdl` shared library (`*.so`/`*.dll`).
 In addition to the low-level binding layer, pyGHDL offers:
@@ -42,3 +42,14 @@ The following asset categories are provided for pyGHDL:
 * Platform specific Python wheel package for Ubuntu incl. `pyGHDL...so`
 * Platform specific Python wheel package for Windows incl. `pyGHDL...dll`
 * Platform specific Python wheel package for Windows + MSYS2 (UCRT64) incl. `pyGHDL...dll`
+
+
+## Python Package
+
+The wheels for Ubuntu and Windows are published on [PyPI - pyGHDL %pyghdl%](https://pypi.org/project/pyGHDL/%pyghdl%/):
+
+```bash
+python3 -m pip install pyGHDL==%pyghdl%
+```
+
+The wheel for Windows + MSYS2 (UCRT64) is available on this page only, because PyPI doesn't accept its platform.
