@@ -1,0 +1,92 @@
+name: Restart Release without macOS Runner
+
+# If GitHub has no runner available for a macOS job, the job is cancelled ("not acquired by Runner"). Its package is
+# missing, so the release job fails. This workflow restarts the failed and cancelled jobs of such a pipeline.
+
+on:
+  workflow_run:
+    workflows:
+      - Build, Package and Test GHDL
+    types:
+      - completed
+
+jobs:
+  Restart:
+    name: 🔁 Restart lost macOS jobs
+    runs-on: ubuntu-26.04
+    if: >-
+      github.event.workflow_run.event == 'push'
+       && github.event.workflow_run.conclusion == 'failure'
+       && (github.event.workflow_run.head_branch == 'nightly'
+        || startsWith(github.event.workflow_run.head_branch, 'v')
+       )
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN:     ${{ github.token }}
+      REPOSITORY:   ${{ github.repository }}
+      RUN_ID:       ${{ github.event.workflow_run.id }}
+      RUN_ATTEMPT:  ${{ github.event.workflow_run.run_attempt }}
+      MAX_ATTEMPTS: 6
+
+    steps:
+      - name: 🔁 Restart jobs, if only macOS jobs were lost
+        run: |
+          set +e
+
+          ANSI_LIGHT_RED=$'\x1b[91m'
+          ANSI_LIGHT_GREEN=$'\x1b[92m'
+          ANSI_LIGHT_YELLOW=$'\x1b[93m'
+          ANSI_LIGHT_BLUE=$'\x1b[94m'
+          ANSI_NOCOLOR=$'\x1b[0m'
+
+          printf -- "${ANSI_LIGHT_BLUE}Pipeline %s, attempt %s of %s${ANSI_NOCOLOR}\n" "${RUN_ID}" "${RUN_ATTEMPT}" "${MAX_ATTEMPTS}"
+          jobs="$(gh api --paginate "repos/${REPOSITORY}/actions/runs/${RUN_ID}/attempts/${RUN_ATTEMPT}/jobs?per_page=30" \
+            --jq '.jobs[]
+                  | select(.conclusion != "success" and .conclusion != "skipped" and .conclusion != "neutral")
+                  | "\(.conclusion)|\(.labels | any(startswith("macos")))|\(.steps | length)|\(.name)"' 2>&1)"
+          if [[ $? -ne 0 ]]; then
+            printf -- "${ANSI_LIGHT_RED}Couldn't query the jobs -> Error: '%s'.${ANSI_NOCOLOR}\n" "${jobs}"
+            printf -- "::error title=%s::%s\n" "GitHub Jobs API" "Couldn't query the jobs of pipeline '${RUN_ID}'."
+            exit 1
+          fi
+
+          lostCount=0
+          releaseCount=0
+          otherCount=0
+          while IFS='|' read -r conclusion isMacOS stepCount jobName; do
+            [[ -z "${conclusion}" ]] && continue
+
+            if [[ "${conclusion}" == "cancelled" && "${isMacOS}" == "true" && "${stepCount}" == "0" ]]; then
+              lostCount=$((lostCount + 1))
+              printf -- "  ${ANSI_LIGHT_YELLOW}%-9s${ANSI_NOCOLOR} %s (no runner)\n" "${conclusion}" "${jobName}"
+            elif [[ "${conclusion}" == "failure" && ("${jobName}" == "Nightly / "* || "${jobName}" == "Release / "*) ]]; then
+              releaseCount=$((releaseCount + 1))
+              printf -- "  ${ANSI_LIGHT_YELLOW}%-9s${ANSI_NOCOLOR} %s (release job)\n" "${conclusion}" "${jobName}"
+            else
+              otherCount=$((otherCount + 1))
+              printf -- "  ${ANSI_LIGHT_RED}%-9s${ANSI_NOCOLOR} %s\n" "${conclusion}" "${jobName}"
+            fi
+          done <<< "${jobs}"
+
+          if [[ ${otherCount} -ne 0 ]]; then
+            printf -- "Not restarted: %s other job(s) didn't succeed.\n" "${otherCount}"
+          elif [[ ${releaseCount} -eq 0 ]]; then
+            printf -- "Not restarted: the release job didn't fail.\n"
+          elif [[ ${lostCount} -eq 0 ]]; then
+            printf -- "Not restarted: no macOS job was lost.\n"
+          elif [[ ${RUN_ATTEMPT} -ge ${MAX_ATTEMPTS} ]]; then
+            printf -- "::warning title=%s::%s\n" "Restart" "Pipeline '${RUN_ID}' isn't restarted any more, ${lostCount} macOS job(s) got no runner in attempt ${RUN_ATTEMPT}."
+          else
+            printf -- 'Restarting failed and cancelled jobs ... '
+            message="$(gh api --method POST "repos/${REPOSITORY}/actions/runs/${RUN_ID}/rerun-failed-jobs" 2>&1)"
+            if [[ $? -eq 0 ]]; then
+              printf -- "${ANSI_LIGHT_GREEN}[OK]${ANSI_NOCOLOR}\n"
+              printf -- "::notice title=%s::%s\n" "Restart" "Pipeline '${RUN_ID}' was restarted, ${lostCount} macOS job(s) got no runner in attempt ${RUN_ATTEMPT}."
+            else
+              printf -- "${ANSI_LIGHT_RED}[FAILED]${ANSI_NOCOLOR}\n"
+              printf -- "  ${ANSI_LIGHT_RED}Couldn't restart the pipeline -> Error: '%s'.${ANSI_NOCOLOR}\n" "${message}"
+              printf -- "::error title=%s::%s\n" "Restart" "Couldn't restart pipeline '${RUN_ID}' -> Error: '${message}'."
+              exit 1
+            fi
+          fi
